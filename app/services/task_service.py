@@ -2,7 +2,7 @@
 from app.models import Task,TaskType, TaskStatus
 from app.schemas import TaskCreate
 from app.taskRepository import TaskRepository
-from uuid import  uuid4
+from uuid import  UUID, uuid4
 from datetime import datetime, timezone
 
 
@@ -31,3 +31,7 @@ class TaskService:
 
         # 5. Return the saved Task
         return self.repository.save_task(task) 
+    
+    def get_task(self, task_id: UUID) -> Task | None:
+        task = self.repository.get_task(task_id)
+        return task
