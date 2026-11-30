@@ -55,4 +55,19 @@ def test_create_task_propagates_repository_error(sample_request):
     # 3. Verify repository.save_task was called once
     repository.save_task.assert_called_once()
     
+def test_existing_get_task(sample_request):
+    repository = TaskRepository()
+    service = TaskService(repository)
 
+    request = sample_request
+    task = service.create_task(request)
+
+    retrieved_task = service.get_task(task.task_id)
+    assert retrieved_task == task
+def test_non_existing_get_task():
+    repository = TaskRepository()
+    service = TaskService(repository)
+
+    non_existing_task_id = UUID("00000000-0000-0000-0000-000000000000")
+    retrieved_task = service.get_task(non_existing_task_id)
+    assert retrieved_task is None
