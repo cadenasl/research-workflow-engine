@@ -10,7 +10,7 @@ app = FastAPI(
     title="Research Workflow Engine",
     version="0.1.0",
 )
-
+task_service=Annotated[TaskService, Depends(get_task_service)]
 
 @app.get("/health")
 def health_check() -> dict[str, str]:
@@ -19,7 +19,7 @@ def health_check() -> dict[str, str]:
 @app.post("/tasks", response_model=TaskResponse, status_code=status.HTTP_201_CREATED)
 def create_task(
     request: TaskCreate,
-    service: Annotated[TaskService, Depends(get_task_service)]
+    service: task_service
 ) -> TaskResponse:
     # Call the service to create a task
     # Return the saved task
@@ -34,7 +34,7 @@ def create_task(
 @app.get("/tasks/{task_id}", response_model=TaskResponse)
 def get_task(
     task_id: UUID,
-    service: Annotated[TaskService, Depends(get_task_service)],
+    service: task_service,
 ) -> TaskResponse:
     # Retrieve task
     task=service.get_task(task_id)
@@ -50,5 +50,24 @@ def get_task(
         payload=task.payload,
         created_at=task.created_at
     )
+@app.get("/tasks", response_model=list[TaskResponse])
+def list_tasks(
+    service: task_service,
+) -> list[TaskResponse]:
+    tasks = service.list_tasks()
+    responseList=[]
+    for task in tasks:
+        responseList.append(
+            TaskResponse(
+                task_id=task.task_id,
+                task_type=task.task_type.value,
+                status=task.status.value,
+                payload=task.payload,
+                created_at=task.created_at
+            )
+        )
+    return responseList
+
+
    
    

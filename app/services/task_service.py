@@ -34,4 +34,8 @@ class TaskService:
     
     def get_task(self, task_id: UUID) -> Task | None:
          return self.repository.get_task(task_id)
+    def list_tasks(self) -> list[Task]:
+        # Delegate to the repository
+        return self.repository.list_all_tasks()
+    
        
