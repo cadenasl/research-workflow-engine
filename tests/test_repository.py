@@ -57,7 +57,7 @@ def test_get_nonexistent_task():
     assert retrieved is None
 def test_list_empty_repository():
     repository = TaskRepository()
-    result=repository.list_all()
+    result=repository.list_all_tasks()
     assert result == []
 def test_save_existing_task_replaces_previous(sample_task: Task):
     repository = TaskRepository()
@@ -79,5 +79,5 @@ def test_save_existing_task_replaces_previous(sample_task: Task):
     assert retrieved is not None
     assert retrieved.task_id == sample_task.task_id
     assert retrieved.status == TaskStatus.RUNNING
-    assert len(repository.list_all()) == 1
+    assert len(repository.list_all_tasks()) == 1
 
