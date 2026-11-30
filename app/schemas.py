@@ -25,4 +25,5 @@ class TaskResponse(BaseModel):
     task_id: UUID
     task_type: str
     status: str
+    payload: ProcessDatasetPayload
     created_at: datetime

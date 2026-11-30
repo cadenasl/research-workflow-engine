@@ -4,7 +4,7 @@ from urllib import response
 
 from fastapi.testclient import TestClient
 import pytest
-from uuid import UUID
+from uuid import UUID, uuid4
 from app.main import app
 from app.models import TaskStatus, TaskType
 import datetime as dt
@@ -44,8 +44,55 @@ def test_create_task_returns_201(client: TestClient):
     assert isinstance(UUID(data["task_id"]), UUID)
     assert data["status"] == TaskStatus.PENDING.value
     assert data["task_type"] == TaskType.PROCESS_DATASET.value
+    assert data["payload"] == {
+        "dataset_id": "ds-123",
+        "operation": "validate"
+    }
     assert "created_at" in data
     assert data["created_at"] is not None
     created_at = dt.datetime.fromisoformat(data["created_at"])
     assert created_at.utcoffset() == dt.timedelta(0)
-   
+    
+def test_get_existing_task(client: TestClient):
+    # 1. Create a task using POST /tasks
+    create_response = client.post(
+        "/tasks",
+        json={
+            "task_type": "process_dataset",
+            "payload": {
+                "dataset_id": "ds-123",
+                "operation": "validate"
+            }
+        }
+    )
+
+    # 2. Verify creation returned HTTP 201
+    assert create_response.status_code == 201
+    create_data = create_response.json()
+
+    # 3. Extract task_id from the response
+    task_id = create_data["task_id"]
+
+    # 4. Retrieve the task using GET /tasks/{task_id}
+    get_response = client.get(f"/tasks/{task_id}")
+    # 5. Verify GET returned HTTP 200
+    assert get_response.status_code == 200
+    # 6. Verify the retrieved task matches
+    get_data = get_response.json()
+    assert get_data["task_id"] == create_data["task_id"]
+    assert get_data["status"] == create_data["status"]
+    assert get_data["task_type"] == create_data["task_type"]
+    assert get_data["payload"] == create_data["payload"]
+    assert get_data["created_at"] == create_data["created_at"]
+
+def test_get_nonexistent_task_returns_404(client: TestClient):
+    task_id = uuid4()
+
+    # 1. Send GET /tasks/{task_id}
+    get_response = client.get(f"/tasks/{task_id}")
+    # 2. Verify HTTP 404
+    assert get_response.status_code == 404
+
+    # 3. Verify the response contains:
+    #    {"detail": "Task not found"}
+    assert get_response.json() == {"detail": "Task not found"}
