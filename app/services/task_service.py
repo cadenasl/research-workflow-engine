@@ -33,5 +33,5 @@ class TaskService:
         return self.repository.save_task(task) 
     
     def get_task(self, task_id: UUID) -> Task | None:
-        task = self.repository.get_task(task_id)
-        return task
+         return self.repository.get_task(task_id)
+       

@@ -1,5 +1,6 @@
 from typing import Annotated
-
+from uuid import UUID
+from fastapi import HTTPException
 from fastapi import Depends, FastAPI, status
 from app.services.task_service import TaskService
 from app.schemas import TaskCreate, TaskResponse
@@ -29,3 +30,23 @@ def create_task(
         status=task.status.value,
         created_at=task.created_at
     )
+@app.get("/tasks/{task_id}", response_model=TaskResponse)
+def get_task(
+    task_id: UUID,
+    service: Annotated[TaskService, Depends(get_task_service)],
+) -> TaskResponse:
+    # Retrieve task
+    task=service.get_task(task_id)
+    if task is None:
+        raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Task not found",
+        )
+    return TaskResponse(
+        task_id=task.task_id,
+        task_type=task.task_type.value,
+        status=task.status.value,
+        created_at=task.created_at
+    )
+   
+   
