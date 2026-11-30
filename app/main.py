@@ -5,6 +5,7 @@ from fastapi import Depends, FastAPI, status
 from app.services.task_service import TaskService
 from app.schemas import TaskCreate, TaskResponse
 from app.dependencies import get_task_service
+from app.mappers import to_task_response
 
 app = FastAPI(
     title="Research Workflow Engine",
@@ -24,13 +25,7 @@ def create_task(
     # Call the service to create a task
     # Return the saved task
     task = service.create_task(request)
-    return TaskResponse(
-        task_id=task.task_id,
-        task_type=task.task_type.value,
-        status=task.status.value,
-        payload=task.payload,
-        created_at=task.created_at
-    )
+    return to_task_response(task)
 @app.get("/tasks/{task_id}", response_model=TaskResponse)
 def get_task(
     task_id: UUID,
@@ -43,13 +38,7 @@ def get_task(
         status_code=status.HTTP_404_NOT_FOUND,
         detail="Task not found",
         )
-    return TaskResponse(
-        task_id=task.task_id,
-        task_type=task.task_type.value,
-        status=task.status.value,
-        payload=task.payload,
-        created_at=task.created_at
-    )
+    return to_task_response(task)
 @app.get("/tasks", response_model=list[TaskResponse])
 def list_tasks(
     service: task_service,
@@ -58,13 +47,7 @@ def list_tasks(
     responseList=[]
     for task in tasks:
         responseList.append(
-            TaskResponse(
-                task_id=task.task_id,
-                task_type=task.task_type.value,
-                status=task.status.value,
-                payload=task.payload,
-                created_at=task.created_at
-            )
+            to_task_response(task)
         )
     return responseList
 

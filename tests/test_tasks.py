@@ -96,3 +96,54 @@ def test_get_nonexistent_task_returns_404(client: TestClient):
     # 3. Verify the response contains:
     #    {"detail": "Task not found"}
     assert get_response.json() == {"detail": "Task not found"}
+def test_list_tasks_empty(client: TestClient):
+    response = client.get("/tasks")
+
+    # Verify HTTP 200
+    assert response.status_code == 200
+    # Verify response is an empty list
+    assert response.json() == []
+def test_list_multiple_tasks(client: TestClient):
+    # Create two tasks using POST /tasks
+    response = client.post(
+            "/tasks",
+            json={
+                "task_type": "process_dataset",
+                "payload": {
+                    "dataset_id": "ds-123",
+                    "operation": "validate"
+                }
+            }
+        )
+    response2 = client.post(
+            "/tasks",
+            json={
+                "task_type": "process_dataset",
+                "payload": {
+                    "dataset_id": "ds-456",
+                    "operation": "validate"
+                }
+            }
+        )
+    assert response.status_code == 201
+    assert response2.status_code == 201
+    # Use different dataset IDs
+
+    # Retrieve all tasks using GET /tasks
+    list_response = client.get("/tasks")
+
+    # Verify HTTP 200
+    assert list_response.status_code == 200
+    # Verify exactly two tasks are returned
+    list_data = list_response.json()
+    assert len(list_data) == 2
+    # Verify their task IDs match the created tasks
+    task_ids = {create_data["task_id"] for create_data in [response.json(), response2.json()]}
+    returned_task_ids = {task["task_id"] for task in list_data}
+    assert task_ids == returned_task_ids
+    dataset_ids = {
+    task["payload"]["dataset_id"]
+    for task in list_data
+    }
+
+    assert dataset_ids == {"ds-123", "ds-456"}
