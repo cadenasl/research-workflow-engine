@@ -1,0 +1,68 @@
+
+import os
+import pytest
+from datetime import datetime, timezone
+from uuid import uuid4
+from app.models import Task, TaskType, TaskStatus
+from app.schemas import ProcessDatasetPayload
+from app.db.postgres_repository import PostgresTaskRepository
+from app.db.models import TaskRecord
+from sqlalchemy import create_engine, delete, make_url
+from sqlalchemy.orm import sessionmaker
+
+@pytest.fixture
+def session_factory():
+    database_url = make_url(os.environ["TEST_DATABASE_URL"])
+
+    # Prevent tests from modifying the development database.
+    if database_url.database != "workflow_test_db":
+        raise RuntimeError(
+            "Integration tests must use workflow_test_db"
+        )
+
+    engine = create_engine(database_url)
+    try:
+        yield sessionmaker(bind=engine, expire_on_commit=False)
+    finally:
+        engine.dispose()
+@pytest.fixture
+def sample_task() -> Task:
+    return Task(
+        task_id=uuid4(),
+        task_type=TaskType.PROCESS_DATASET,
+        payload=ProcessDatasetPayload(
+            dataset_id="ds-123",
+            operation="validate",
+        ),
+        status=TaskStatus.PENDING,
+        created_at=datetime.now(timezone.utc),
+    )
+def test_task_persists_across_sessions(session_factory, sample_task):
+    # 1. Construct a valid Task.
+    try:
+        # 2. Open a database session and save the task.
+        with session_factory() as db_session:
+            repository = PostgresTaskRepository(db_session)
+            repository.save_task(sample_task)
+
+        # 3. Open a new session and retrieve the task.
+        with session_factory() as db_session:
+            repository = PostgresTaskRepository(db_session)
+            retrieved_task = repository.get_task(sample_task.task_id)
+
+        assert retrieved_task is not None
+        assert retrieved_task.task_id == sample_task.task_id
+        assert retrieved_task.task_type == sample_task.task_type
+        assert retrieved_task.payload == sample_task.payload
+        assert retrieved_task.status == sample_task.status
+        assert retrieved_task.created_at == sample_task.created_at
+    finally:
+        with session_factory() as session:
+            session.execute(
+                delete(TaskRecord).where(
+                    TaskRecord.task_id == sample_task.task_id
+                )
+            )
+            session.commit()
+            
+    

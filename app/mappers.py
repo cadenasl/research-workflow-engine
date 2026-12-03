@@ -26,6 +26,6 @@ def to_domain_task(record: TaskRecord) -> Task:
         task_id=record.task_id,
         task_type=TaskType(record.task_type),   # Convert string to TaskType
         status=TaskStatus(record.status),      # Convert string to TaskStatus
-        payload=ProcessDatasetPayload(**record.payload),     # Convert dict to ProcessDatasetPayload
+        payload=ProcessDatasetPayload.model_validate(record.payload),     # Convert dict to ProcessDatasetPayload
         created_at=record.created_at,
     )
