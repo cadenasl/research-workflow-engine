@@ -4,6 +4,7 @@ from app.schemas import TaskCreate
 from app.taskRepository import TaskRepository
 from uuid import  UUID, uuid4
 from datetime import datetime, timezone
+from app.repositories.protocol import TaskRepositoryProtocol
 
 
 class TaskService:
