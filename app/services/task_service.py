@@ -1,14 +1,13 @@
 
 from app.models import Task,TaskType, TaskStatus
 from app.schemas import TaskCreate
-from app.taskRepository import TaskRepository
 from uuid import  UUID, uuid4
 from datetime import datetime, timezone
 from app.repositories.protocol import TaskRepositoryProtocol
 
 
 class TaskService:
-    def __init__(self, repository: TaskRepository) -> None:
+    def __init__(self, repository: TaskRepositoryProtocol) -> None:
         self.repository = repository
 
     def create_task(self, request: TaskCreate) -> Task:
@@ -34,7 +33,7 @@ class TaskService:
         return self.repository.save_task(task) 
     
     def get_task(self, task_id: UUID) -> Task | None:
-         return self.repository.get_task(task_id)
+        return self.repository.get_task(task_id)
     def list_tasks(self) -> list[Task]:
         return self.repository.list_all_tasks()
     

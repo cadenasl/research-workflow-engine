@@ -17,7 +17,7 @@ database_url = URL.create(
     password=os.environ["POSTGRES_PASSWORD"],
     host=os.environ["POSTGRES_HOST"],
     port=int(os.environ["POSTGRES_PORT"]),
-    database="workflow_db",
+    database=os.environ.get("POSTGRES_DB", "workflow_db"),
 )
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

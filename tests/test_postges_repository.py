@@ -9,7 +9,9 @@ from app.db.postgres_repository import PostgresTaskRepository
 from app.db.models import TaskRecord
 from sqlalchemy import create_engine, delete, make_url
 from sqlalchemy.orm import sessionmaker
+from dotenv import load_dotenv
 
+load_dotenv()
 @pytest.fixture
 def session_factory():
     database_url = make_url(os.environ["TEST_DATABASE_URL"])
