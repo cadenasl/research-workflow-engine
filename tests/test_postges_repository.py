@@ -99,4 +99,47 @@ def test_list_all_tasks(session_factory, sample_task):
                 )
             )
             session.commit()
+
+def test_update_task_status(session_factory, sample_task):
+    try:
+        # 1. Save sample_task with PENDING status.
+        current_id=sample_task.task_id
+        with session_factory() as session:
+            repository=PostgresTaskRepository(session)
+            repository.save_task(sample_task)
+            
+
+        # 2. Open a new session.
+        with session_factory() as session:
+            repository=PostgresTaskRepository(session)
+            
+        # 3. Update its status to RUNNING.
+            updated_task = repository.update_task_status(
+            current_id,
+            TaskStatus.RUNNING,
+            )
+
+            assert updated_task is not None
+            assert updated_task.status == TaskStatus.RUNNING
+
+    finally:
+       with session_factory() as session:
+                   session.execute(
+                       delete(TaskRecord).where(
+                           TaskRecord.task_id == sample_task.task_id
+                       )
+                   )
+                   session.commit()
+def test_update_nonexistent_task_returns_none(session_factory):
+    missing_id = uuid4()
+
+    with session_factory() as session:
+        repository = PostgresTaskRepository(session)
+
+        result = repository.update_task_status(
+            missing_id,
+            TaskStatus.RUNNING,
+        )
+
+        assert result is None
     
