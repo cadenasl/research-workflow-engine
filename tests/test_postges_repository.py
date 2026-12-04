@@ -66,5 +66,37 @@ def test_task_persists_across_sessions(session_factory, sample_task):
                 )
             )
             session.commit()
-            
+def test_get_nonexistent_task_returns_none(session_factory):
+    missing_task_id = uuid4()
+
+    with session_factory() as session:
+        repository = PostgresTaskRepository(session)
+
+        # Retrieve the nonexistent task.
+        # Assert that the result is None.
+        retrieved_task = repository.get_task(missing_task_id)
+        assert retrieved_task is None
+
+def test_list_all_tasks(session_factory, sample_task):
+    try:
+        # Save sample_task using the repository.
+        with session_factory() as session:
+            repository = PostgresTaskRepository(session)
+            repository.save_task(sample_task)
+
+        
+
+        with session_factory() as session:
+            repository = PostgresTaskRepository(session)
+            all_tasks = repository.list_all_tasks()
+            assert any(task.task_id == sample_task.task_id for task in all_tasks)
+    finally:
+        # Delete only the task created by this test.
+        with session_factory() as session:
+            session.execute(
+                delete(TaskRecord).where(
+                    TaskRecord.task_id == sample_task.task_id
+                )
+            )
+            session.commit()
     

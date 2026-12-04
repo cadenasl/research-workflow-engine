@@ -1,5 +1,5 @@
 
-from app.models import Task
+from app.models import Task, TaskStatus
 from app.db.models import TaskRecord
 from sqlalchemy.orm import Session
 from sqlalchemy import select
@@ -33,3 +33,22 @@ class PostgresTaskRepository:
         task_records = self.db.scalars(statement).all()
 
         return [to_domain_task(record) for record in task_records]
+    def update_task_status(
+    self,
+    task_id: UUID,
+    new_status: TaskStatus,
+) -> Task | None:
+    # 1. Retrieve the existing TaskRecord.
+        task_retrieved=self.db.get(TaskRecord, task_id)
+    # 2. If it doesn't exist, return None.
+        if task_retrieved is None:
+            return None
+    # 3. Update its status.
+        task_retrieved.status=new_status.value
+    # 4. Commit the transaction.
+        self.db.commit()
+
+    # 5. Return the updated domain Task.
+        self.db.refresh(task_retrieved)
+        return to_domain_task(task_retrieved)
+    
