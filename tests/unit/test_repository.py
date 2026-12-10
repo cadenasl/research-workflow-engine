@@ -7,6 +7,9 @@ from app.schemas import ProcessDatasetPayload
 
 import pytest
 
+pytestmark = pytest.mark.unit
+
+
 @pytest.fixture
 def sample_task() -> Task:
     return Task(

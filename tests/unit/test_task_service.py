@@ -8,6 +8,9 @@ from datetime import timedelta
 from unittest.mock import Mock
 import pytest
 
+pytestmark = pytest.mark.unit
+
+
 @pytest.fixture
 def sample_request() -> TaskCreate:
     return TaskCreate(

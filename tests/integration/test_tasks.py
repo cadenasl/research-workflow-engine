@@ -12,6 +12,9 @@ from app.services.task_service import TaskService
 from app.taskRepository import TaskRepository
 from app.dependencies import get_task_service
 
+pytestmark = pytest.mark.integration
+
+
 @pytest.fixture
 def client():
     repository = TaskRepository()
