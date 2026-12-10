@@ -1,5 +1,7 @@
 
 from app.models import Task, TaskStatus
+
+from sqlalchemy import select
 from app.db.models import TaskRecord
 from sqlalchemy.orm import Session
 from sqlalchemy import select,func
@@ -12,11 +14,8 @@ class PostgresTaskRepository:
         self.db = db
 
     def save_task(self, task: Task) -> Task:
-        # Convert Task into TaskRecord
         
         task_record = to_task_record(task)
-        # Persist using SQLAlchemy
-        # Return saved Task
         self.db.add(task_record)
         self.db.commit()
         self.db.refresh(task_record)
@@ -38,42 +37,37 @@ class PostgresTaskRepository:
     task_id: UUID,
     new_status: TaskStatus,
 ) -> Task | None:
-    # 1. Retrieve the existing TaskRecord.
         task_retrieved=self.db.get(TaskRecord, task_id)
-    # 2. If it doesn't exist, return None.
         if task_retrieved is None:
             return None
-    # 3. Update its status.
         task_retrieved.status=new_status.value
-    # 4. Commit the transaction.
         self.db.commit()
-
-    # 5. Return the updated domain Task.
         self.db.refresh(task_retrieved)
         return to_domain_task(task_retrieved)
 
-from sqlalchemy import select
 
-def claim_next_task(self) -> Task | None:
-    # 1. Find the oldest PENDING task.
-    oldest_Task = self.db.scalars(
-        select(TaskRecord)
-        .where(TaskRecord.status == TaskStatus.PENDING.value)
-        .order_by(TaskRecord.created_at)
-        .limit(1)
-        .with_for_update(skip_locked=True)
-    ).first()
-    return oldest_Task
+    def claim_next_task(self) -> Task | None:
+    
+        statement = (
+            select(TaskRecord)
+            .where(TaskRecord.status == TaskStatus.PENDING.value)
+            .order_by(TaskRecord.created_at)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
+    
 
-    # 2. Lock it using FOR UPDATE SKIP LOCKED.
-
-    # 3. If no task is available, return None.
-
-    # 4. Change its status to RUNNING.
-
-    # 5. Commit the transaction.
-
-    # 6. Return the claimed domain Task.
-    ...
+   
+        record = self.db.scalars(statement).first()
+        if record is None:
+            self.db.rollback()
+            return None
+    
+        record.status=TaskStatus.RUNNING.value
+        self.db.add(record)
+        self.db.commit()
+        self.db.refresh(record)
+        return to_domain_task(record)
+   
     
 

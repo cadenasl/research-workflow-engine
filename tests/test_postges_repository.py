@@ -143,3 +143,38 @@ def test_update_nonexistent_task_returns_none(session_factory):
 
         assert result is None
     
+def test_claim_next_task(session_factory, sample_task):
+    try:
+        # 1. Save a PENDING task.
+        with session_factory() as db_session:
+            repository=PostgresTaskRepository(db_session)
+            repository.save_task(sample_task)   
+
+        # 2. Claim it in another session.
+        with session_factory() as db_session:
+            repository=PostgresTaskRepository(db_session)
+            running_task=repository.claim_next_task()
+            
+        # 3. Assert the claimed task has RUNNING status.
+            assert running_task is not None
+            assert running_task.task_id == sample_task.task_id
+            assert running_task.status==TaskStatus.RUNNING
+        # 4. Retrieve it in another session.
+        # 5. Assert the persisted status is RUNNING.
+        with session_factory() as db_session:
+         repository=PostgresTaskRepository(db_session)
+         obtainedTask=repository.claim_next_task()   
+         assert obtainedTask is None
+        # 6. Verify the same task cannot be claimed again.
+        
+
+        
+    finally:
+        # Delete the task created by the test.
+       with session_factory() as session:
+                          session.execute(
+                              delete(TaskRecord).where(
+                                  TaskRecord.task_id == sample_task.task_id
+                              )
+                          )
+                          session.commit()
