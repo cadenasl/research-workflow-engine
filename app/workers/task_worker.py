@@ -1,7 +1,8 @@
 
 import logging
 import time
-
+from collections.abc import Callable
+from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
 from app.db.postgres_repository import PostgresTaskRepository
@@ -11,7 +12,7 @@ from app.services.dataset_processor import execute_task
 logger = logging.getLogger(__name__)
 
 
-def process_one_task() -> bool:
+def process_one_task( session_factory: Callable[[], Session] = SessionLocal,) -> bool:
     """
     Claims and executes one task.
     Returns False if no task is available.
@@ -21,7 +22,7 @@ def process_one_task() -> bool:
     # Step 1: Open Session A.
     # Claim the next PENDING task.
     
-    with SessionLocal() as db_session:
+    with session_factory() as db_session:
     # Step 2: If there is no task, return False.
      repository= PostgresTaskRepository(db_session)
      task=repository.claim_next_task()
@@ -39,7 +40,7 @@ def process_one_task() -> bool:
         final_status = TaskStatus.COMPLETED
     # Step 5: Open Session B.
     # Update status to COMPLETED or FAILED.
-    with SessionLocal() as db_session:
+    with session_factory() as db_session:
         repository = PostgresTaskRepository(db_session)
         updated_task = repository.update_task_status(task.task_id, final_status)
         if updated_task is None:
