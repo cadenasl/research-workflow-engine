@@ -1,6 +1,7 @@
 
 import logging
-from typing import Optional
+import time
+
 
 from app.db.session import SessionLocal
 from app.db.postgres_repository import PostgresTaskRepository
@@ -47,3 +48,25 @@ def process_one_task() -> bool:
             )
     # Step 6: Return True.
     return True
+
+def run_worker() -> None:
+    logger.info("workers started")
+    
+    while True:
+        try:
+            # 1. Attempt to claim and process one task.
+            processed=process_one_task()
+            # 2. If no pending task exists, wait 2 seconds.
+            if  not processed:
+                time.sleep(2)
+            
+            
+
+        except Exception:
+            # 4. Log unexpected worker errors.
+                logger.exception("worker failed")
+            # 5. Wait 2 seconds before retrying.
+                time.sleep(2)
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    run_worker()

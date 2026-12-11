@@ -1,55 +1,60 @@
-# Research Workflow Engine — Distributed Job Processing Backend
+# Research Workflow Engine
+
+> **Work in progress:** This repository is an evolving backend project. The API,
+> PostgreSQL persistence, and an initial worker loop are implemented. Dataset
+> processing is currently a placeholder, and reliability features such as
+> retries and recovery are still planned.
 
 ## Overview
 
-The Research Workflow Engine is a distributed, asynchronous job-processing backend designed to support long-running data-processing tasks and automated research workflows.
+The Research Workflow Engine is a Python backend for submitting and tracking
+dataset-processing tasks. It uses FastAPI for its HTTP API, PostgreSQL for
+persistent task records, and a worker process that polls the database for work.
 
-Built with Python, FastAPI, and PostgreSQL, the system follows an event-driven architecture that decouples API requests from task execution. Clients can submit jobs through RESTful endpoints, while background workers independently process tasks and update their execution status.
+The goal is to build the task lifecycle incrementally, with clear boundaries
+between the API, business logic, persistence, and task execution.
 
-The project focuses on scalable backend architecture, reliable task execution, fault tolerance, data persistence, and distributed system design principles.
+## Current Status
 
-## Key Features
+### Implemented
 
-- **RESTful API:** Submit jobs, retrieve task details, and monitor execution status.
-- **Asynchronous Processing:** Decouple incoming requests from long-running operations using message queues and background workers.
-- **Persistent Storage:** Manage task metadata, execution states, and results using PostgreSQL.
-- **Task Lifecycle Management:** Track jobs through pending, running, completed, and failed states.
-- **Fault Tolerance:** Support automated retries and graceful failure handling.
-- **Idempotency:** Prevent duplicate task execution and unintended side effects.
-- **Database Migrations:** Manage database schema evolution with Alembic.
-- **Automated Testing:** Validate API behavior and backend functionality using Pytest.
-- **Containerization:** Support consistent development environments using Docker Compose.
-- **AI Integration:** Planned LangGraph-powered agent for inspecting task statuses, retrieving results, and explaining findings.
+- Create, retrieve, and list tasks through the REST API.
+- Validate task requests with Pydantic schemas.
+- Persist tasks in PostgreSQL using SQLAlchemy and Alembic migrations.
+- Claim the next pending task using PostgreSQL row locking with
+  `SKIP LOCKED`, then update its status as the worker processes it.
+- Unit tests for in-memory repository, service, and worker behavior, plus
+  API-level and PostgreSQL repository tests.
+
+### In Progress
+
+- The dataset processor currently prints a message; it does not yet perform
+  real dataset work or persist processing results.
+- Retry policies, durable attempt tracking, and recovery of tasks left running
+  after a worker crash are not implemented yet.
+- Idempotency, production monitoring, and deployment hardening remain future
+  work.
 
 ## Technology Stack
 
 - **Runtime:** Python 3.11+
-- **Web Framework:** FastAPI 0.162.6
-- **Database:** PostgreSQL 17 (with SQLAlchemy ORM)
+- **Web Framework:** FastAPI
+- **Database:** PostgreSQL (with SQLAlchemy ORM)
 - **Migrations:** Alembic
-- **Validation:** Pydantic 2.14.3
-- **Testing:** Pytest 9.2.0
+- **Validation:** Pydantic
+- **Testing:** Pytest
 - **Containerization:** Docker & Docker Compose
-- **HTTP Client:** HTTPX
-- **Task Queue:** (Planned - Celery or RQ)
-- **AI Agent:** (Planned - LangGraph)
 
 ## Project Architecture
 
-### High-Level Flow
+### Current Flow
 
 ```
-Client Request
-    ↓
-FastAPI Endpoint
-    ↓
-Task Service (Business Logic)
-    ↓
-PostgreSQL (Persistence)
-    ↓
-Background Worker (Planned)
-    ↓
-Task Completion / Status Update
+Client -> FastAPI endpoint -> Task service -> PostgreSQL task record
+                                              |
+Worker polls and claims a pending task <------+
+    -> placeholder processor
+    -> update status to COMPLETED or FAILED
 ```
 
 ### Key Components
@@ -57,8 +62,9 @@ Task Completion / Status Update
 - **`app/main.py`** - FastAPI application and route handlers
 - **`app/schemas.py`** - Pydantic models for request/response validation
 - **`app/services/task_service.py`** - Business logic for task management
-- **`app/db/`** - Database session management and SQLAlchemy models
-- **`app/repositories/`** - Data access layer (Repository Pattern)
+- **`app/db/`** - Database session management, SQLAlchemy models, and PostgreSQL repository
+- **`app/workers/task_worker.py`** - Polls for and processes one task at a time
+- **`app/services/dataset_processor.py`** - Current placeholder task processor
 - **`alembic/`** - Database migration scripts
 
 ## Getting Started
@@ -80,38 +86,48 @@ Task Completion / Status Update
 2. **Create a virtual environment:**
    ```bash
    python -m venv .venv
-   source .venv/bin/activate  # On Windows: .venv\Scripts\activate
    ```
+
+   Activate it with `.venv\Scripts\Activate.ps1` in PowerShell, or
+   `source .venv/bin/activate` on macOS/Linux.
 
 3. **Install dependencies:**
    ```bash
    pip install -r requirements.txt
+   pip install sqlalchemy alembic "psycopg[binary]"
    ```
 
-4. **Set up environment variables:**
+   The database dependencies are installed separately because the current
+   `requirements.txt` does not yet list all of them.
+
+4. **Create a `.env` file** in the project root with local development values:
    ```bash
-   cp .env.example .env
-   # Edit .env and set POSTGRES_PASSWORD
+   POSTGRES_PASSWORD=local-development-password
+   POSTGRES_HOST=localhost
+   POSTGRES_PORT=15432
+   POSTGRES_DB=workflow_db
    ```
 
-5. **Start PostgreSQL (using Docker Compose):**
-   ```bash
-   docker compose up -d
-   ```
+   Use a local-only password; do not commit `.env`.
 
-6. **Run database migrations:**
+5. **Start PostgreSQL and apply the database migration:**
    ```bash
+   docker compose up -d db
    alembic upgrade head
    ```
 
-7. **Start the development server:**
+6. **Start the API** in one terminal:
    ```bash
    uvicorn app.main:app --reload
    ```
 
-   The API will be available at `http://localhost:8000`
-   
-   Interactive API documentation: `http://localhost:8000/docs`
+7. **Start the worker** in another terminal:
+   ```bash
+   python -m app.workers.task_worker
+   ```
+
+The API is available at `http://localhost:8000`; interactive documentation is
+at `http://localhost:8000/docs`.
 
 ## API Documentation
 
@@ -129,6 +145,9 @@ Returns the health status of the API.
   "status": "healthy"
 }
 ```
+
+This endpoint reports that the API process is responding; it does not currently
+check database readiness.
 
 #### Create a Task
 ```http
@@ -149,7 +168,7 @@ Content-Type: application/json
 {
   "task_id": "550e8400-e29b-41d4-a716-446655440000",
   "task_type": "process_dataset",
-  "status": "pending",
+  "status": "PENDING",
   "payload": {
     "dataset_id": "dataset-123",
     "operation": "validate"
@@ -168,7 +187,7 @@ GET /tasks/{task_id}
 {
   "task_id": "550e8400-e29b-41d4-a716-446655440000",
   "task_type": "process_dataset",
-  "status": "pending",
+  "status": "PENDING",
   "payload": {
     "dataset_id": "dataset-123",
     "operation": "validate"
@@ -188,7 +207,7 @@ GET /tasks
   {
     "task_id": "550e8400-e29b-41d4-a716-446655440000",
     "task_type": "process_dataset",
-    "status": "pending",
+    "status": "PENDING",
     "payload": {
       "dataset_id": "dataset-123",
       "operation": "validate"
@@ -207,12 +226,33 @@ GET /tasks
 
 ### Running Tests
 
+Run the unit tests:
+
 ```bash
-pytest                 # Run all tests
-pytest -v              # Verbose output
-pytest tests/test_tasks.py  # Run specific test file
-pytest -k "test_create"     # Run tests matching pattern
+python -m pytest tests/unit -m unit -v
 ```
+
+The PostgreSQL repository integration tests require a separate database named
+`workflow_test_db`. Create it once:
+
+```bash
+docker compose exec db psql -U workflow_user -d workflow_db -c "CREATE DATABASE workflow_test_db;"
+```
+
+Then, in PowerShell, point the integration-test fixture and Alembic at that
+database and run the integration tests:
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql+psycopg://workflow_user:local-development-password@localhost:15432/workflow_test_db"
+$env:POSTGRES_DB = "workflow_test_db"
+alembic upgrade head
+python -m pytest tests\integration -m integration -v
+Remove-Item Env:POSTGRES_DB
+```
+
+The API endpoint tests use an in-memory repository override; the PostgreSQL
+repository tests use `TEST_DATABASE_URL`. Keep test data isolated from
+`workflow_db`.
 
 ### Database Migrations
 
@@ -233,10 +273,8 @@ alembic downgrade -1
 
 ### Code Quality
 
-The project uses Pytest for testing. Future enhancements may include:
-- Linting with Ruff or Black
-- Type checking with Mypy
-- Code coverage reporting
+Pytest is currently configured with `unit` and `integration` markers. Linting,
+type checking, and CI automation are planned improvements.
 
 ## Project Structure
 
@@ -245,13 +283,16 @@ research-workflow-engine/
 ├── alembic/              # Database migration scripts
 │   └── versions/         # Individual migration files
 ├── app/
-│   ├── main.py          # FastAPI application and routes
-│   ├── schemas.py       # Pydantic request/response models
-│   ├── services/        # Business logic layer
-│   ├── repositories/    # Data access layer
-│   ├── db/              # Database configuration and models
-│   └── dependencies.py  # Dependency injection setup
-├── tests/               # Automated test suite
+│   ├── main.py             # FastAPI application and routes
+│   ├── schemas.py          # Pydantic request/response models
+│   ├── services/           # Business logic and task processing
+│   ├── workers/            # Background worker
+│   ├── repositories/       # Repository protocol
+│   ├── db/                 # Database configuration and models
+│   └── dependencies.py    # Dependency injection setup
+├── tests/
+│   ├── unit/               # Isolated component tests
+│   └── integration/        # API and PostgreSQL tests
 ├── compose.yaml         # Docker Compose configuration
 ├── requirements.txt     # Python dependencies
 ├── pyproject.toml       # Project metadata
