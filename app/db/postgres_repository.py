@@ -1,5 +1,6 @@
 from app.models import Task, TaskStatus
-
+from datetime import datetime, timezone
+from sqlalchemy import and_, or_
 from sqlalchemy import select
 from app.db.models import TaskRecord
 from sqlalchemy.orm import Session
@@ -45,21 +46,34 @@ class PostgresTaskRepository:
         return to_domain_task(task_retrieved)
 
     def claim_next_task(self) -> Task | None:
-        statement = (
-            select(TaskRecord)
-            .where(TaskRecord.status == TaskStatus.PENDING.value)
-            .order_by(TaskRecord.created_at)
-            .limit(1)
-            .with_for_update(skip_locked=True)
-        )
+        try:
+            now = datetime.now(timezone.utc)
+            statement = (
+                select(TaskRecord)
+                .where(
+                    TaskRecord.status == TaskStatus.PENDING.value,
+                    TaskRecord.attempt_count < TaskRecord.max_attempts,
+                    or_(
+                        TaskRecord.next_retry_at.is_(None),
+                        TaskRecord.next_retry_at <= now,
+                    ),
+                )
+                .order_by(TaskRecord.created_at,TaskRecord.task_id)
+                .limit(1)
+                .with_for_update(skip_locked=True)
+            )
 
-        record = self.db.scalars(statement).first()
-        if record is None:
+            record = self.db.scalars(statement).first()
+            if record is None:
+                self.db.rollback()
+                return None
+
+            record.status = TaskStatus.RUNNING.value
+            record.attempt_count += 1
+            record.next_retry_at = None
+            self.db.commit()
+            self.db.refresh(record)
+            return to_domain_task(record)
+        except Exception:
             self.db.rollback()
-            return None
-
-        record.status = TaskStatus.RUNNING.value
-        self.db.add(record)
-        self.db.commit()
-        self.db.refresh(record)
-        return to_domain_task(record)
+            raise

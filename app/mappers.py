@@ -20,6 +20,10 @@ def to_task_record(task: Task) -> TaskRecord:
         status=task.status.value,
         payload=task.payload.model_dump(mode="json"),
         created_at=task.created_at,
+        attempt_count=task.attempt_count,
+        max_attempts=task.max_attempts,
+        next_retry_at=task.next_retry_at,
+        last_error=task.last_error,
     )
 
 
@@ -32,4 +36,8 @@ def to_domain_task(record: TaskRecord) -> Task:
             record.payload
         ),  # Convert dict to ProcessDatasetPayload
         created_at=record.created_at,
+        attempt_count=record.attempt_count,
+        max_attempts=record.max_attempts,
+        next_retry_at=record.next_retry_at,
+        last_error=record.last_error,
     )
