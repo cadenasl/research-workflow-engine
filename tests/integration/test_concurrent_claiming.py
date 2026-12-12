@@ -8,7 +8,6 @@ from app.db.postgres_repository import PostgresTaskRepository
 from app.models import TaskStatus
 
 
-
 def hold_task_lock(
     session_factory,
     task_id: UUID,
@@ -34,6 +33,8 @@ def hold_task_lock(
 
             # Update the task before committing
             record.status = TaskStatus.RUNNING.value
+
+
 def test_skip_locked_prevents_double_claim(session_factory, sample_task):
     lock_acquired = Event()
     release_lock = Event()

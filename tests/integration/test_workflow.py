@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 from app.models import TaskStatus
 from app.workers.task_worker import process_one_task
-from sqlalchemy import  delete
+from sqlalchemy import delete
 from app.main import app
 from app.db.models import TaskRecord
 from app.dependencies import get_db
@@ -10,7 +10,6 @@ from app.dependencies import get_db
 
 @pytest.fixture
 def client(session_factory):
-
     def override_get_db():
         with session_factory() as session:
             yield session
@@ -22,16 +21,17 @@ def client(session_factory):
             yield test_client
     finally:
         app.dependency_overrides.pop(get_db, None)
-        
+
+
 def test_task_completes_workflow(client, session_factory):
     # 1. POST /tasks through TestClient.
-    response = client.post("/tasks", json={
+    response = client.post(
+        "/tasks",
+        json={
             "task_type": "process_dataset",
-            "payload": {
-                "dataset_id": "ds-123",
-                "operation": "validate"
-            }
-        })
+            "payload": {"dataset_id": "ds-123", "operation": "validate"},
+        },
+    )
     # 2. Verify the response is 201 and PENDING.
     assert response.status_code == 201
     data = response.json()
@@ -54,9 +54,5 @@ def test_task_completes_workflow(client, session_factory):
     finally:
         # 6. Clean up the inserted task.
         with session_factory() as session:
-            session.execute(
-                delete(TaskRecord).where(
-                    TaskRecord.task_id == task_id
-                )
-            )
+            session.execute(delete(TaskRecord).where(TaskRecord.task_id == task_id))
             session.commit()

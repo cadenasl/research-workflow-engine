@@ -1,4 +1,3 @@
-
 import os
 import pytest
 from datetime import datetime, timezone
@@ -7,9 +6,10 @@ from app.models import Task, TaskType, TaskStatus
 from app.schemas import ProcessDatasetPayload
 from app.db.postgres_repository import PostgresTaskRepository
 from app.db.models import TaskRecord
-from sqlalchemy import  delete
+from sqlalchemy import delete
 
 pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def sample_task() -> Task:
@@ -23,6 +23,8 @@ def sample_task() -> Task:
         status=TaskStatus.PENDING,
         created_at=datetime.now(timezone.utc),
     )
+
+
 def test_task_persists_across_sessions(session_factory, sample_task):
     # 1. Construct a valid Task.
     try:
@@ -45,11 +47,11 @@ def test_task_persists_across_sessions(session_factory, sample_task):
     finally:
         with session_factory() as session:
             session.execute(
-                delete(TaskRecord).where(
-                    TaskRecord.task_id == sample_task.task_id
-                )
+                delete(TaskRecord).where(TaskRecord.task_id == sample_task.task_id)
             )
             session.commit()
+
+
 def test_get_nonexistent_task_returns_none(session_factory):
     missing_task_id = uuid4()
 
@@ -61,14 +63,13 @@ def test_get_nonexistent_task_returns_none(session_factory):
         retrieved_task = repository.get_task(missing_task_id)
         assert retrieved_task is None
 
+
 def test_list_all_tasks(session_factory, sample_task):
     try:
         # Save sample_task using the repository.
         with session_factory() as session:
             repository = PostgresTaskRepository(session)
             repository.save_task(sample_task)
-
-        
 
         with session_factory() as session:
             repository = PostgresTaskRepository(session)
@@ -78,42 +79,40 @@ def test_list_all_tasks(session_factory, sample_task):
         # Delete only the task created by this test.
         with session_factory() as session:
             session.execute(
-                delete(TaskRecord).where(
-                    TaskRecord.task_id == sample_task.task_id
-                )
+                delete(TaskRecord).where(TaskRecord.task_id == sample_task.task_id)
             )
             session.commit()
+
 
 def test_update_task_status(session_factory, sample_task):
     try:
         # 1. Save sample_task with PENDING status.
-        current_id=sample_task.task_id
+        current_id = sample_task.task_id
         with session_factory() as session:
-            repository=PostgresTaskRepository(session)
+            repository = PostgresTaskRepository(session)
             repository.save_task(sample_task)
-            
 
         # 2. Open a new session.
         with session_factory() as session:
-            repository=PostgresTaskRepository(session)
-            
-        # 3. Update its status to RUNNING.
+            repository = PostgresTaskRepository(session)
+
+            # 3. Update its status to RUNNING.
             updated_task = repository.update_task_status(
-            current_id,
-            TaskStatus.RUNNING,
+                current_id,
+                TaskStatus.RUNNING,
             )
 
             assert updated_task is not None
             assert updated_task.status == TaskStatus.RUNNING
 
     finally:
-       with session_factory() as session:
-                   session.execute(
-                       delete(TaskRecord).where(
-                           TaskRecord.task_id == sample_task.task_id
-                       )
-                   )
-                   session.commit()
+        with session_factory() as session:
+            session.execute(
+                delete(TaskRecord).where(TaskRecord.task_id == sample_task.task_id)
+            )
+            session.commit()
+
+
 def test_update_nonexistent_task_returns_none(session_factory):
     missing_id = uuid4()
 
@@ -126,39 +125,36 @@ def test_update_nonexistent_task_returns_none(session_factory):
         )
 
         assert result is None
-    
+
+
 def test_claim_next_task(session_factory, sample_task):
     try:
         # 1. Save a PENDING task.
         with session_factory() as db_session:
-            repository=PostgresTaskRepository(db_session)
-            repository.save_task(sample_task)   
+            repository = PostgresTaskRepository(db_session)
+            repository.save_task(sample_task)
 
         # 2. Claim it in another session.
         with session_factory() as db_session:
-            repository=PostgresTaskRepository(db_session)
-            running_task=repository.claim_next_task()
-            
-        # 3. Assert the claimed task has RUNNING status.
+            repository = PostgresTaskRepository(db_session)
+            running_task = repository.claim_next_task()
+
+            # 3. Assert the claimed task has RUNNING status.
             assert running_task is not None
             assert running_task.task_id == sample_task.task_id
-            assert running_task.status==TaskStatus.RUNNING
+            assert running_task.status == TaskStatus.RUNNING
         # 4. Retrieve it in another session.
         # 5. Assert the persisted status is RUNNING.
         with session_factory() as db_session:
-         repository=PostgresTaskRepository(db_session)
-         obtainedTask=repository.claim_next_task()   
-         assert obtainedTask is None
+            repository = PostgresTaskRepository(db_session)
+            obtainedTask = repository.claim_next_task()
+            assert obtainedTask is None
         # 6. Verify the same task cannot be claimed again.
-        
 
-        
     finally:
         # Delete the task created by the test.
-       with session_factory() as session:
-                          session.execute(
-                              delete(TaskRecord).where(
-                                  TaskRecord.task_id == sample_task.task_id
-                              )
-                          )
-                          session.commit()
+        with session_factory() as session:
+            session.execute(
+                delete(TaskRecord).where(TaskRecord.task_id == sample_task.task_id)
+            )
+            session.commit()

@@ -22,7 +22,8 @@ def sample_task() -> Task:
         status=TaskStatus.PENDING,
         created_at=datetime.now(timezone.utc),
     )
-    
+
+
 def test_save_and_get_task(sample_task: Task):
     repository = TaskRepository()
     repository.save_task(sample_task)
@@ -36,6 +37,7 @@ def test_save_and_get_task(sample_task: Task):
     assert retrieved is not sample_task
     assert retrieved.payload is not sample_task.payload
 
+
 def test_get_task_returns_independent_copy(sample_task: Task):
     repository = TaskRepository()
     repository.save_task(sample_task)
@@ -46,6 +48,7 @@ def test_get_task_returns_independent_copy(sample_task: Task):
     assert retrieved_again is not None
     assert retrieved_again.payload.dataset_id == "ds-123"
 
+
 def test_save_task_stores_independent_copy(sample_task: Task):
     repository = TaskRepository()
     repository.save_task(sample_task)
@@ -53,15 +56,21 @@ def test_save_task_stores_independent_copy(sample_task: Task):
     retrieved = repository.get_task(sample_task.task_id)
     assert retrieved is not None
     assert retrieved.payload.dataset_id == "ds-123"
+
+
 def test_get_nonexistent_task():
     repository = TaskRepository()
-    generated_id=uuid4()
+    generated_id = uuid4()
     retrieved = repository.get_task(generated_id)
     assert retrieved is None
+
+
 def test_list_empty_repository():
     repository = TaskRepository()
-    result=repository.list_all_tasks()
+    result = repository.list_all_tasks()
     assert result == []
+
+
 def test_save_existing_task_replaces_previous(sample_task: Task):
     repository = TaskRepository()
 
@@ -83,4 +92,3 @@ def test_save_existing_task_replaces_previous(sample_task: Task):
     assert retrieved.task_id == sample_task.task_id
     assert retrieved.status == TaskStatus.RUNNING
     assert len(repository.list_all_tasks()) == 1
-

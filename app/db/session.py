@@ -14,7 +14,10 @@ SQLALCHEMY_DATABASE_URL = URL.create(
     database="workflow_db",
 )
 
-engine = create_engine(SQLALCHEMY_DATABASE_URL, pool_pre_ping=True,)
+engine = create_engine(
+    SQLALCHEMY_DATABASE_URL,
+    pool_pre_ping=True,
+)
 
 SessionLocal = sessionmaker(
     expire_on_commit=False,

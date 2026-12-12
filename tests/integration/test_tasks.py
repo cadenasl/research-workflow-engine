@@ -1,4 +1,3 @@
-
 from time import strptime
 from urllib import response
 
@@ -28,18 +27,13 @@ def client():
     app.dependency_overrides.pop(get_task_service, None)
 
 
-
-
 def test_create_task_returns_201(client: TestClient):
     response = client.post(
         "/tasks",
         json={
             "task_type": "process_dataset",
-            "payload": {
-                "dataset_id": "ds-123",
-                "operation": "validate"
-            }
-        }
+            "payload": {"dataset_id": "ds-123", "operation": "validate"},
+        },
     )
     data = response.json()
     # Add your assertions here.
@@ -47,26 +41,21 @@ def test_create_task_returns_201(client: TestClient):
     assert isinstance(UUID(data["task_id"]), UUID)
     assert data["status"] == TaskStatus.PENDING.value
     assert data["task_type"] == TaskType.PROCESS_DATASET.value
-    assert data["payload"] == {
-        "dataset_id": "ds-123",
-        "operation": "validate"
-    }
+    assert data["payload"] == {"dataset_id": "ds-123", "operation": "validate"}
     assert "created_at" in data
     assert data["created_at"] is not None
     created_at = dt.datetime.fromisoformat(data["created_at"])
     assert created_at.utcoffset() == dt.timedelta(0)
-    
+
+
 def test_get_existing_task(client: TestClient):
     # 1. Create a task using POST /tasks
     create_response = client.post(
         "/tasks",
         json={
             "task_type": "process_dataset",
-            "payload": {
-                "dataset_id": "ds-123",
-                "operation": "validate"
-            }
-        }
+            "payload": {"dataset_id": "ds-123", "operation": "validate"},
+        },
     )
 
     # 2. Verify creation returned HTTP 201
@@ -88,6 +77,7 @@ def test_get_existing_task(client: TestClient):
     assert get_data["payload"] == create_data["payload"]
     assert get_data["created_at"] == create_data["created_at"]
 
+
 def test_get_nonexistent_task_returns_404(client: TestClient):
     task_id = uuid4()
 
@@ -99,6 +89,8 @@ def test_get_nonexistent_task_returns_404(client: TestClient):
     # 3. Verify the response contains:
     #    {"detail": "Task not found"}
     assert get_response.json() == {"detail": "Task not found"}
+
+
 def test_list_tasks_empty(client: TestClient):
     response = client.get("/tasks")
 
@@ -106,28 +98,24 @@ def test_list_tasks_empty(client: TestClient):
     assert response.status_code == 200
     # Verify response is an empty list
     assert response.json() == []
+
+
 def test_list_multiple_tasks(client: TestClient):
     # Create two tasks using POST /tasks
     response = client.post(
-            "/tasks",
-            json={
-                "task_type": "process_dataset",
-                "payload": {
-                    "dataset_id": "ds-123",
-                    "operation": "validate"
-                }
-            }
-        )
+        "/tasks",
+        json={
+            "task_type": "process_dataset",
+            "payload": {"dataset_id": "ds-123", "operation": "validate"},
+        },
+    )
     response2 = client.post(
-            "/tasks",
-            json={
-                "task_type": "process_dataset",
-                "payload": {
-                    "dataset_id": "ds-456",
-                    "operation": "validate"
-                }
-            }
-        )
+        "/tasks",
+        json={
+            "task_type": "process_dataset",
+            "payload": {"dataset_id": "ds-456", "operation": "validate"},
+        },
+    )
     assert response.status_code == 201
     assert response2.status_code == 201
     # Use different dataset IDs
@@ -141,12 +129,11 @@ def test_list_multiple_tasks(client: TestClient):
     list_data = list_response.json()
     assert len(list_data) == 2
     # Verify their task IDs match the created tasks
-    task_ids = {create_data["task_id"] for create_data in [response.json(), response2.json()]}
+    task_ids = {
+        create_data["task_id"] for create_data in [response.json(), response2.json()]
+    }
     returned_task_ids = {task["task_id"] for task in list_data}
     assert task_ids == returned_task_ids
-    dataset_ids = {
-    task["payload"]["dataset_id"]
-    for task in list_data
-    }
+    dataset_ids = {task["payload"]["dataset_id"] for task in list_data}
 
     assert dataset_ids == {"ds-123", "ds-456"}

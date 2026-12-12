@@ -273,8 +273,18 @@ alembic downgrade -1
 
 ### Code Quality
 
-Pytest is currently configured with `unit` and `integration` markers. Linting,
-type checking, and CI automation are planned improvements.
+Pytest is currently configured with `unit` and `integration` markers. CI
+automation is planned, while Ruff and Mypy are configured for local validation.
+
+Ruff is configured in `pyproject.toml` for linting and formatting. Mypy is
+configured with a baseline type-checking level that can be tightened as the
+codebase matures.
+
+```powershell
+ruff check .
+ruff format --check .
+mypy app
+```
 
 ## Project Structure
 
