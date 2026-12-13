@@ -1,4 +1,3 @@
-
 from app.models import TaskStatus, TaskType
 from uuid import UUID
 from app.taskRepository import TaskRepository
@@ -20,6 +19,8 @@ def sample_request() -> TaskCreate:
             operation="validate",
         ),
     )
+
+
 def test_create_task(sample_request):
     repository = TaskRepository()
     service = TaskService(repository)
@@ -38,18 +39,16 @@ def test_create_task(sample_request):
     assert task_retrieved is not None
     assert task_retrieved == task
     assert task.created_at.utcoffset() == timedelta(0)
-    
+
 
 def test_create_task_propagates_repository_error(sample_request):
     repository = Mock(spec=TaskRepository)
-    repository.save_task.side_effect = RuntimeError(
-        "Database unavailable"
-    )
+    repository.save_task.side_effect = RuntimeError("Database unavailable")
 
     service = TaskService(repository)
 
     # 1. Create a valid TaskCreate request.
-    
+
     request = sample_request
     # 2. Call service.create_task() inside
     #    pytest.raises(RuntimeError).
@@ -57,7 +56,8 @@ def test_create_task_propagates_repository_error(sample_request):
         service.create_task(request)
     # 3. Verify repository.save_task was called once
     repository.save_task.assert_called_once()
-    
+
+
 def test_existing_get_task(sample_request):
     repository = TaskRepository()
     service = TaskService(repository)
@@ -67,6 +67,8 @@ def test_existing_get_task(sample_request):
 
     retrieved_task = service.get_task(task.task_id)
     assert retrieved_task == task
+
+
 def test_non_existing_get_task():
     repository = TaskRepository()
     service = TaskService(repository)
