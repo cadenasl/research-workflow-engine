@@ -24,6 +24,8 @@ def to_task_record(task: Task) -> TaskRecord:
         max_attempts=task.max_attempts,
         next_retry_at=task.next_retry_at,
         last_error=task.last_error,
+        lease_expires_at=task.lease_expires_at,
+        lease_owner=task.lease_owner,
     )
 
 
@@ -40,4 +42,6 @@ def to_domain_task(record: TaskRecord) -> Task:
         max_attempts=record.max_attempts,
         next_retry_at=record.next_retry_at,
         last_error=record.last_error,
+        lease_expires_at=record.lease_expires_at,
+        lease_owner=record.lease_owner,
     )

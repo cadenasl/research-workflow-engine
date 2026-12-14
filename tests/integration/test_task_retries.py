@@ -4,6 +4,7 @@ from app.db.models import TaskRecord
 from app.models import TaskStatus
 
 
+
 def test_task_retries(session_factory, sample_task):
     try:
       with session_factory() as session:
@@ -41,3 +42,84 @@ def test_task_retries(session_factory, sample_task):
             if record is not None:
                 session.delete(record)
                 session.commit()
+def test_task_fails_after_max_attempts(session_factory, sample_task):
+  try:
+        with session_factory() as session:
+          repo = PostgresTaskRepository(session)  
+          saved_task = repo.save_task(sample_task)
+          assert saved_task is not None
+        with session_factory() as session:
+          repo = PostgresTaskRepository(session)  
+          claimed_task = repo.claim_next_task()
+          assert claimed_task is not None
+          assert claimed_task.task_id == sample_task.task_id
+          assert claimed_task.status == TaskStatus.RUNNING
+          assert claimed_task.attempt_count == 1
+        before_failure = datetime.now(timezone.utc)
+        with session_factory() as session:
+          repo = PostgresTaskRepository(session)  
+          failed_task = repo.record_task_failure(claimed_task.task_id, "temporary timeout")
+          after_failure = datetime.now(timezone.utc)
+          assert failed_task is not None
+          assert failed_task.status == TaskStatus.PENDING
+          assert failed_task.last_error == "temporary timeout"
+          assert failed_task.attempt_count == 1
+          assert failed_task.next_retry_at is not None
+          assert failed_task.next_retry_at>= before_failure + timedelta(seconds=2)
+          assert failed_task.next_retry_at <= after_failure + timedelta(seconds=2)
+         
+        with session_factory() as session:
+          record = session.get(TaskRecord, sample_task.task_id)
+          record.next_retry_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+          session.commit()
+        with session_factory() as session:
+          repo = PostgresTaskRepository(session)
+          claimed_task = repo.claim_next_task()
+          assert claimed_task is not None
+          assert claimed_task.task_id == sample_task.task_id
+          assert claimed_task.attempt_count == 2
+        before_failure = datetime.now(timezone.utc)
+        with session_factory() as session:
+          repo = PostgresTaskRepository(session)  
+          failed_task = repo.record_task_failure(claimed_task.task_id, "temporary timeout")
+          after_failure = datetime.now(timezone.utc)
+          assert failed_task is not None
+          assert failed_task.status == TaskStatus.PENDING
+          assert failed_task.last_error == "temporary timeout"
+          assert failed_task.attempt_count == 2
+          assert failed_task.next_retry_at is not None
+          assert failed_task.next_retry_at>= before_failure + timedelta(seconds=4)
+          assert failed_task.next_retry_at <= after_failure + timedelta(seconds=4)
+        with session_factory() as session:
+          record = session.get(TaskRecord, sample_task.task_id)
+          record.next_retry_at = datetime.now(timezone.utc) - timedelta(seconds=3)
+          session.commit()
+        with session_factory() as session:
+          repo = PostgresTaskRepository(session)  
+          retried_task = repo.claim_next_task()
+          assert retried_task is not None
+          assert retried_task.attempt_count == 3
+          assert retried_task.task_id == sample_task.task_id
+          assert retried_task.status == TaskStatus.RUNNING
+        with session_factory() as session:
+          repo = PostgresTaskRepository(session)  
+          failed_task = repo.record_task_failure(retried_task.task_id, "permanent failure")
+          after_failure = datetime.now(timezone.utc)
+          assert failed_task is not None
+          assert failed_task.status == TaskStatus.FAILED
+          assert failed_task.last_error == "permanent failure"
+          assert failed_task.attempt_count == 3
+          assert failed_task.next_retry_at is None
+        with session_factory() as session:
+          repo = PostgresTaskRepository(session)
+          claimed_again_task = repo.claim_next_task()
+          assert claimed_again_task is None
+            
+  finally:
+          with session_factory() as session:
+              record = session.get(TaskRecord, sample_task.task_id)
+  
+              if record is not None:
+                  session.delete(record)
+                  session.commit()
+  

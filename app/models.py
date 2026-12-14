@@ -31,3 +31,5 @@ class Task(BaseModel):
     max_attempts: int = 3
     next_retry_at: datetime | None = None
     last_error: str | None = None
+    lease_expires_at: datetime | None = None
+    lease_owner: str | None = None

@@ -43,3 +43,12 @@ class TaskRecord(Base):
         Text,
         nullable=True,
     )
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+    DateTime(timezone=True),
+    nullable=True,
+    )
+
+    lease_owner: Mapped[str | None] = mapped_column(
+    String(100),
+    nullable=True,
+    )
