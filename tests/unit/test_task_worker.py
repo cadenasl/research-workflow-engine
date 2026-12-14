@@ -1,6 +1,10 @@
-from unittest.mock import patch
 
+from uuid import uuid4
+from unittest.mock import MagicMock, patch
+
+from app.models import TaskStatus
 from app.workers.task_worker import process_one_task
+
 
 
 def test_no_task_available():
@@ -17,11 +21,7 @@ def test_no_task_available():
             mock_repository.claim_next_task.assert_called_once()
 
 
-from uuid import uuid4
-from unittest.mock import MagicMock, patch
 
-from app.models import TaskStatus
-from app.workers.task_worker import process_one_task
 
 
 def test_worker_marks_task_completed_on_success():
@@ -55,12 +55,11 @@ def test_worker_marks_task_completed_on_success():
         )
 
 
-def test_worker_marks_task_failed_on_exception():
+def test_worker_records_failure_on_exception():
     mock_task = MagicMock()
     mock_task.task_id = uuid4()
-    mock_task.status = TaskStatus.RUNNING
+    session_factory = MagicMock()
     with (
-        patch("app.workers.task_worker.SessionLocal"),
         patch(
             "app.workers.task_worker.PostgresTaskRepository"
         ) as mock_repository_class,
@@ -69,15 +68,17 @@ def test_worker_marks_task_failed_on_exception():
         mock_repository = mock_repository_class.return_value
         mock_repository.claim_next_task.return_value = mock_task
 
-        mock_repository.update_task_status.return_value = mock_task
+        mock_repository.record_task_failure.return_value = mock_task
 
-        mock_execute.side_effect = RuntimeError("processing failed")
+        mock_execute.side_effect = RuntimeError("temporary timeout")
 
-        result = process_one_task()
+        result = process_one_task(session_factory=session_factory)
 
         assert result is True
         mock_execute.assert_called_once_with(mock_task)
-        mock_repository.update_task_status.assert_called_once_with(
-            mock_task.task_id,
-            TaskStatus.FAILED,
+        mock_repository.record_task_failure.assert_called_once_with(
+        mock_task.task_id,
+        "temporary timeout",
         )
+        mock_repository.update_task_status.assert_not_called()
+        
