@@ -35,6 +35,7 @@ def process_one_task(
             updated_task = repository.record_task_failure(
                 task.task_id,
                 str(exc),
+                str(task.lease_owner)
             )
 
             if updated_task is None:
@@ -48,6 +49,7 @@ def process_one_task(
             updated_task = repository.update_task_status(
                 task.task_id,
                 TaskStatus.COMPLETED,
+                str(task.lease_owner)
             )
 
             if updated_task is None:

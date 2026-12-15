@@ -6,7 +6,7 @@ from app.db.models import TaskRecord
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
 from app.mappers import to_task_record, to_domain_task
-from uuid import UUID
+from uuid import UUID, uuid4
 
 
 class PostgresTaskRepository:
@@ -36,14 +36,44 @@ class PostgresTaskRepository:
         self,
         task_id: UUID,
         new_status: TaskStatus,
+        lease_owner: str
     ) -> Task | None:
-        task_retrieved = self.db.get(TaskRecord, task_id)
-        if task_retrieved is None:
-            return None
-        task_retrieved.status = new_status.value
-        self.db.commit()
-        self.db.refresh(task_retrieved)
-        return to_domain_task(task_retrieved)
+        try:
+            
+            statement = (
+                            select(TaskRecord)
+                            .where(
+                                TaskRecord.task_id == task_id,
+                            )
+                            .with_for_update()
+                        )
+            task_retrieved = self.db.scalars(statement).one_or_none()
+            now = datetime.now(timezone.utc)
+            if task_retrieved is None:
+                self.db.rollback()
+                return None
+            if task_retrieved.lease_owner != lease_owner:
+                raise ValueError("Task lease ownership mismatch")
+            if task_retrieved.lease_expires_at is None:
+                raise ValueError("Task lease has expired")
+            if task_retrieved.lease_expires_at<=now:
+                raise ValueError("Task lease is not longer valid")
+            if task_retrieved.status != TaskStatus.RUNNING.value:
+                raise ValueError(
+                f"Cannot complete task in status {task_retrieved.status}"
+                )
+            if new_status != TaskStatus.COMPLETED:
+                raise ValueError("Only COMPLETED status is supported")
+            task_retrieved.status = new_status.value
+            
+            task_retrieved.lease_owner = None
+            task_retrieved.lease_expires_at = None
+            self.db.commit()
+            self.db.refresh(task_retrieved)
+            return to_domain_task(task_retrieved)
+        except Exception:
+            self.db.rollback()
+            raise
 
     def claim_next_task(self) -> Task | None:
         try:
@@ -71,6 +101,8 @@ class PostgresTaskRepository:
             record.status = TaskStatus.RUNNING.value
             record.attempt_count += 1
             record.next_retry_at = None
+            record.lease_expires_at = now + timedelta(seconds=30)
+            record.lease_owner = str(uuid4())
             self.db.commit()
             self.db.refresh(record)
             return to_domain_task(record)
@@ -82,6 +114,7 @@ class PostgresTaskRepository:
         self,
         task_id: UUID,
         error_message: str,
+        lease_owner: str,
     ) -> Task | None:
         try:
             statement = (
@@ -92,10 +125,15 @@ class PostgresTaskRepository:
 
             task_retrieved = self.db.scalars(statement).one_or_none()
             if task_retrieved is None:
+                self.db.rollback()
                 return None
             if task_retrieved.status != TaskStatus.RUNNING.value:
                 raise ValueError(
                     f"Cannot record failure for task in status {task_retrieved.status}"
+                )
+            if task_retrieved.lease_owner != lease_owner:
+                raise ValueError(
+                    f"Cannot record failure for task not owned by lease owner {lease_owner}"
                 )
             if task_retrieved.attempt_count < task_retrieved.max_attempts:
                 task_retrieved.status = TaskStatus.PENDING.value
@@ -106,7 +144,10 @@ class PostgresTaskRepository:
             else:
                 task_retrieved.status = TaskStatus.FAILED.value
                 task_retrieved.next_retry_at = None
+                
             task_retrieved.last_error = error_message
+            task_retrieved.lease_owner = None
+            task_retrieved.lease_expires_at = None
             self.db.commit()
             self.db.refresh(task_retrieved)
             return to_domain_task(task_retrieved)

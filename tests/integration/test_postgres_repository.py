@@ -22,6 +22,7 @@ def sample_task() -> Task:
         ),
         status=TaskStatus.PENDING,
         created_at=datetime.now(timezone.utc),
+        
     )
 
 
@@ -100,6 +101,7 @@ def test_update_task_status(session_factory, sample_task):
             updated_task = repository.update_task_status(
                 current_id,
                 TaskStatus.RUNNING,
+                str(uuid4())
             )
 
             assert updated_task is not None
@@ -122,6 +124,8 @@ def test_update_nonexistent_task_returns_none(session_factory):
         result = repository.update_task_status(
             missing_id,
             TaskStatus.RUNNING,
+            str(uuid4())
+            
         )
 
         assert result is None
