@@ -1,4 +1,5 @@
 import pytest
+from sqlalchemy import select
 from datetime import timezone,datetime,timedelta
 from app.db.postgres_repository import PostgresTaskRepository
 from app.db.models import TaskRecord
@@ -196,3 +197,53 @@ def test_rejects_wrong_lease_owner(session_factory, sample_task):
       if record is not None:
         session.delete(record)
         session.commit()
+  
+def test_rejects_expired_lease_on_completion(
+    session_factory,
+    sample_task,
+):
+  try:
+    with session_factory() as session:
+      repo = PostgresTaskRepository(session)
+      saved_task = repo.save_task(sample_task)
+      assert saved_task is not None
+      assert saved_task.task_id == sample_task.task_id
+    with session_factory() as session:
+      repo = PostgresTaskRepository(session)
+      claimed_task = repo.claim_next_task()
+      assert claimed_task is not None
+      assert claimed_task.task_id == sample_task.task_id
+      assert claimed_task.lease_owner is not None
+      claimed_lease_owner = claimed_task.lease_owner
+    with session_factory() as session:
+      statement = select(TaskRecord).where(TaskRecord.task_id == claimed_task.task_id).with_for_update()
+      record = session.scalars(statement).one()
+      record.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+      session.commit()
+    with session_factory() as session:
+      repo = PostgresTaskRepository(session)
+      with pytest.raises(ValueError, match="Task lease is not longer valid"):
+          repo.update_task_status(
+              claimed_task.task_id,
+              TaskStatus.COMPLETED,
+              claimed_lease_owner
+          )
+    with session_factory() as session:
+      repo = PostgresTaskRepository(session)
+      task = repo.get_task(claimed_task.task_id)
+      assert task is not None
+      assert task.lease_owner == claimed_lease_owner
+      assert task.status == TaskStatus.RUNNING
+      assert task.attempt_count == 1
+      assert task.lease_expires_at is not None
+      assert task.lease_expires_at <= datetime.now(timezone.utc)
+  finally:
+    with session_factory() as session:
+      record = session.get(TaskRecord, sample_task.task_id)
+      if record is not None:
+        session.delete(record)
+        session.commit()
+        
+    
+    
+    
