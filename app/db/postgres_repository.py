@@ -154,3 +154,34 @@ class PostgresTaskRepository:
         except Exception:
             self.db.rollback()
             raise
+    def recover_expired_tasks(self) -> int:
+        try:
+            now = datetime.now(timezone.utc)
+
+            statement = (
+                select(TaskRecord)
+                .where(
+                    TaskRecord.status == TaskStatus.RUNNING.value,
+                    TaskRecord.lease_expires_at <= now,
+                )
+                .with_for_update(skip_locked=True)
+            )
+
+            expired_tasks = self.db.scalars(statement).all()
+            count = 0
+            for task in expired_tasks:
+                if task.attempt_count < task.max_attempts:
+                    task.status = TaskStatus.PENDING.value
+                    task.next_retry_at = now
+                else:
+                    task.status = TaskStatus.FAILED.value
+                    task.next_retry_at = None
+                task.last_error = "Worker lease expired"
+                task.lease_owner = None
+                task.lease_expires_at = None
+                count += 1
+            self.db.commit()
+            return count
+        except Exception:
+            self.db.rollback()
+            raise
