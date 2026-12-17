@@ -244,6 +244,101 @@ def test_rejects_expired_lease_on_completion(
         session.delete(record)
         session.commit()
         
-    
-    
-    
+def test_recover_expired_task_with_attempts_remaining(
+    session_factory,
+    sample_task,
+):  
+    try:
+      with session_factory() as session:
+        repo = PostgresTaskRepository(session)
+        saved_task = repo.save_task(sample_task)
+        assert saved_task is not None
+        assert saved_task.task_id == sample_task.task_id
+      with session_factory() as session:
+        repo = PostgresTaskRepository(session)
+        claimed_task = repo.claim_next_task()
+        assert claimed_task is not None
+        assert claimed_task.task_id == sample_task.task_id
+        assert claimed_task.lease_owner is not None
+        assert claimed_task.attempt_count == 1
+      with session_factory() as session:
+        statement = select(TaskRecord).where(TaskRecord.task_id == claimed_task.task_id).with_for_update()
+        record = session.scalars(statement).one()
+        record.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        session.commit()
+      with session_factory() as session:
+        repo = PostgresTaskRepository(session)
+        recovered_count = repo.recover_expired_tasks()
+        assert recovered_count == 1
+      with session_factory() as session:
+        repo = PostgresTaskRepository(session)
+        task = repo.get_task(claimed_task.task_id)
+        assert task is not None
+        assert task.status == TaskStatus.PENDING
+        assert task.attempt_count == 1
+        assert task.next_retry_at is not None
+        assert task.next_retry_at <= datetime.now(timezone.utc)
+        assert task.lease_owner is None
+        assert task.lease_expires_at is None
+        assert task.last_error == "Worker lease expired"
+      with session_factory() as session:
+        repo = PostgresTaskRepository(session)
+        task = repo.get_task(claimed_task.task_id)
+        claimed_again = repo.claim_next_task()
+        assert claimed_again is not None
+        assert claimed_again.task_id == sample_task.task_id
+        assert claimed_again.status == TaskStatus.RUNNING
+        assert claimed_again.attempt_count == 2
+        assert claimed_again.lease_owner is not None
+        assert claimed_again.lease_owner != claimed_task.lease_owner
+    finally:
+      with session_factory() as session:
+        record = session.get(TaskRecord, sample_task.task_id)
+        if record is not None:
+          session.delete(record)
+          session.commit()
+def test_recover_expired_task_after_max_attempts(
+    session_factory,
+    sample_task,
+):
+    try:
+      with session_factory() as session:
+        repo = PostgresTaskRepository(session)
+        saved_task = repo.save_task(sample_task)
+        assert saved_task is not None
+        assert saved_task.task_id == sample_task.task_id  
+      with session_factory() as session:
+        repo = PostgresTaskRepository(session)
+        claimed_task = repo.claim_next_task()
+        assert claimed_task is not None
+        assert claimed_task.task_id == sample_task.task_id
+        assert claimed_task.lease_owner is not None
+        assert claimed_task.status == TaskStatus.RUNNING
+      with session_factory() as session:
+        record = session.get(TaskRecord, sample_task.task_id)
+        assert record is not None
+        record.attempt_count = record.max_attempts
+        record.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        session.commit()
+      with session_factory() as session:
+        repo = PostgresTaskRepository(session)
+        recovered_count = repo.recover_expired_tasks()
+        assert recovered_count == 1
+      with session_factory() as session:
+        repo = PostgresTaskRepository(session)
+        task = repo.get_task(sample_task.task_id)
+        assert task is not None
+        assert task.status == TaskStatus.FAILED
+        assert task.attempt_count == task.max_attempts
+        assert task.next_retry_at is None
+        assert task.lease_owner is None
+        assert task.lease_expires_at is None
+        assert task.last_error == "Worker lease expired"
+        
+      
+    finally:
+      with session_factory() as session:
+        record = session.get(TaskRecord, sample_task.task_id)
+        if record is not None:
+          session.delete(record)
+          session.commit()

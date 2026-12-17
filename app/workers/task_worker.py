@@ -23,6 +23,10 @@ def process_one_task(
 
     if task is None:
         return False
+    if task.lease_owner is None:
+        raise RuntimeError(
+        f"Claimed task {task.task_id} has no lease owner"
+        )
 
     try:
         execute_task(task)
@@ -35,7 +39,7 @@ def process_one_task(
             updated_task = repository.record_task_failure(
                 task.task_id,
                 str(exc),
-                str(task.lease_owner)
+                task.lease_owner
             )
 
             if updated_task is None:
@@ -49,7 +53,7 @@ def process_one_task(
             updated_task = repository.update_task_status(
                 task.task_id,
                 TaskStatus.COMPLETED,
-                str(task.lease_owner)
+                task.lease_owner
             )
 
             if updated_task is None:
@@ -58,7 +62,12 @@ def process_one_task(
                 )
 
     return True
-
+def recover_tasks(
+    session_factory: Callable[[], Session] = SessionLocal,
+) -> int:
+    with session_factory() as session:
+        repository = PostgresTaskRepository(session)
+        return repository.recover_expired_tasks()
 
 def run_worker() -> None:
     logger.info("workers started")
@@ -66,10 +75,14 @@ def run_worker() -> None:
     while True:
         try:
             # 1. Attempt to claim and process one task.
-            processed = process_one_task()
+             recovered_count = recover_tasks()
             # 2. If no pending task exists, wait 2 seconds.
-            if not processed:
-                time.sleep(2)
+             if recovered_count > 0:
+                 logger.info("Recovered %d expired tasks", recovered_count)
+             processed=process_one_task()
+             if not processed:
+                 time.sleep(2)
+             
 
         except Exception:
             # 4. Log unexpected worker errors.

@@ -91,21 +91,29 @@ def test_update_task_status(session_factory, sample_task):
         current_id = sample_task.task_id
         with session_factory() as session:
             repository = PostgresTaskRepository(session)
-            repository.save_task(sample_task)
-
+            saved_task = repository.save_task(sample_task)
+            assert saved_task is not None
+            
         # 2. Open a new session.
         with session_factory() as session:
             repository = PostgresTaskRepository(session)
+            task=repository.claim_next_task()
+            assert task is not None
+            assert task.task_id == current_id
+            assert task.lease_owner is not None
+        with session_factory() as session:
+            repository = PostgresTaskRepository(session)
 
-            # 3. Update its status to RUNNING.
+            # 3. Update its status to completed.
             updated_task = repository.update_task_status(
                 current_id,
-                TaskStatus.RUNNING,
-                str(uuid4())
+                TaskStatus.COMPLETED,
+               task.lease_owner
             )
 
             assert updated_task is not None
-            assert updated_task.status == TaskStatus.RUNNING
+            assert updated_task.status == TaskStatus.COMPLETED
+            assert updated_task.lease_owner is None
 
     finally:
         with session_factory() as session:
